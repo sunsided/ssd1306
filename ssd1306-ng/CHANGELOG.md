@@ -5,6 +5,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `fill` and `clear` cover all 8 GDDRAM pages, also on 128×32 panels, so a start line,
+  display offset or vertical scroll no longer shows stale content.
+- `start_scroll` returns `Error::OutOfBounds` for an end page before the start page or
+  below the panel, instead of sending the range to the chip.
+
 ## [0.1.0](https://github.com/sunsided/ssd1306/releases/tag/v0.1.0) - 2026-12-17
 
 ### Added

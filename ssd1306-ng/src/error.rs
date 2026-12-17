@@ -12,7 +12,7 @@ pub enum Error<E> {
     /// The bus transfer failed. On I²C, a NACK of the address usually means wiring,
     /// power, or an `SA0` level that does not match the address.
     Bus(E),
-    /// The area does not lie within the display.
+    /// The area or page range does not lie within the display, or ends before it starts.
     OutOfBounds,
     /// The data length is not a whole number of rows of the area width, or the area is
     /// empty.
