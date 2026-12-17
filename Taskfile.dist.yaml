@@ -173,6 +173,8 @@ tasks:
       RUSTDOCFLAGS: -D warnings --html-in-header {{.ROOT_DIR}}/docs/mermaid.html
     cmds:
       - cargo doc --workspace --all-features --no-deps --document-private-items
+      # Default features: catches doc links to feature-gated items.
+      - cargo doc --workspace --no-deps
 
   docs:open:
     desc: Build the documentation and open it in the browser

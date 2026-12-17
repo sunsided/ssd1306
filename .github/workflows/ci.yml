@@ -101,6 +101,8 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo doc --workspace --all-features --no-deps --document-private-items
+      # Default features: catches doc links to feature-gated items.
+      - run: cargo doc --workspace --no-deps
 
   test:
     name: test (${{ matrix.os }})

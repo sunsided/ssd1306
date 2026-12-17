@@ -3,7 +3,7 @@
 //! A `no_std` driver for the Solomon Systech SSD1306 monochrome OLED controller (128×64 and
 //! 128×32 modules), built on [`embedded-hal`] 1.0, on I²C ([`Ssd1306::new`]) or 4-wire SPI
 //! ([`Ssd1306::new_spi`]). Enable the `async` feature for the same driver on
-//! [`embedded-hal-async`] in [`asynch`].
+//! [`embedded-hal-async`] in the `asynch` module.
 //!
 //! ## Example
 //!
