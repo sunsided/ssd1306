@@ -5,6 +5,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1](https://github.com/sunsided/ssd1306/compare/v0.1.0...v0.1.1) - 2026-12-17
+
 ### Fixed
 
 - `fill` and `clear` cover all 8 GDDRAM pages, also on 128×32 panels, so a start line,
