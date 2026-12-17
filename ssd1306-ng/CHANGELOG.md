@@ -5,6 +5,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.2](https://github.com/sunsided/ssd1306/compare/v0.1.1...v0.1.2) - 2026-12-17
+
 ### Added
 
 - `render` feature with `Ssd1306::render`: draws a full screen with a 128-byte `Band` per page, in screen

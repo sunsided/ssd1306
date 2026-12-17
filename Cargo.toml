@@ -3,7 +3,7 @@ resolver = "3"
 members = ["ssd1306-commands", "ssd1306-ng", "ssd1306-sim"]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 authors = ["Markus Mayer <widemeadows@gmail.com>"]
 license = "EUPL-1.2 OR MIT OR Apache-2.0"
 repository = "https://github.com/sunsided/ssd1306"
@@ -20,7 +20,7 @@ embassy-futures = "0.1.2"
 fake-bus = "0.2.0"
 proptest = "1.11.0"
 hardware-commands = "0.1.0"
-ssd1306-commands = { version = "0.1.1", path = "ssd1306-commands" }
+ssd1306-commands = { version = "0.1.2", path = "ssd1306-commands" }
 ssd1306-sim = { path = "ssd1306-sim" }
 
 [workspace.lints.rust]
