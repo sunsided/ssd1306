@@ -5,6 +5,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.0](https://github.com/sunsided/ssd1306/releases/tag/v0.1.0) - 2026-12-17
+
 ### Added
 
 - `Ssd1306` driver for 128×64 and 128×32 modules on I²C (`new`) and 4-wire SPI
