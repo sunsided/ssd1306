@@ -213,6 +213,40 @@ driver_tests! {
         assert!(!model.borrow().is_scrolling(), "stopped");
     }
 
+    /// Scrolls of reversed pages or pages below the panel are refused.
+    scroll_rejects_bad_pages {
+        let model = model();
+        let mut display = Driver::new(FakeI2c::new(&model), 0x3C, Size::Display128x32);
+        aw!(display.init()).unwrap();
+
+        let reversed = HorizontalScroll { start_page: 2, end_page: 1, ..Default::default() };
+        let below = HorizontalScroll { start_page: 0, end_page: 4, ..Default::default() };
+        assert_eq!(aw!(display.start_scroll(ScrollDirection::Right, reversed)), Err(Error::OutOfBounds));
+        assert_eq!(aw!(display.start_scroll(ScrollDirection::Right, below)), Err(Error::OutOfBounds));
+        assert_eq!(model.borrow().scroll_setup(), None, "nothing sent");
+    }
+
+    /// On a 128×32 panel, `clear` also clears the 4 pages that only a start line shows.
+    clear_covers_the_hidden_pages {
+        let model = model();
+        let mut display = Driver::new(FakeI2c::new(&model), 0x3C, Size::Display128x32);
+        aw!(display.init()).unwrap();
+        {
+            // Stale content in pages 4 to 7, as after power-on.
+            let mut m = model.borrow_mut();
+            for byte in [0x22, 4, 7] {
+                m.receive_command(byte);
+            }
+            for _ in 0..512_u16 {
+                m.receive_data(0xFF);
+            }
+        }
+
+        aw!(display.clear()).unwrap();
+        aw!(display.set_start_line(32)).unwrap();
+        assert!(panel(&model).iter().flatten().all(|&on| !on), "no stale pixels");
+    }
+
     /// The same drawing works over 4-wire SPI with the `D/C#` pin.
     spi_draws_like_i2c {
         let model = model();

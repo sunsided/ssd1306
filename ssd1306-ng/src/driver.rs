@@ -323,6 +323,10 @@ macro_rules! define_driver {
             ///
             /// Needs no frame buffer: draw tiles, glyphs or sprites of whole pages directly.
             ///
+            /// Needs horizontal addressing mode, which [`init`](Self::init) sets: after
+            /// another [`AddressingMode`](crate::commands::AddressingMode), the bytes land in
+            /// the wrong place. Do not draw while a scroll runs.
+            ///
             /// # Errors
             ///
             /// - [`Error::BufferLength`] if `data` is empty or not a multiple of `width`.
@@ -363,15 +367,16 @@ macro_rules! define_driver {
                 self.draw(column, page, width, buffer.data()) $($await)*
             }
 
-            /// Sets every GDDRAM byte of the display to `byte`.
+            /// Sets every GDDRAM byte to `byte`: all 8 pages, also the 4 that a 128×32 panel
+            /// does not show, so that a start line, display offset or vertical scroll shows
+            /// no stale content.
             ///
             /// # Errors
             ///
             /// Returns [`Error::Bus`] if a transfer fails.
             pub $($async)? fn fill(&mut self, byte: u8) -> Result<(), Error<B::Error>> {
-                let area = Area::full(self.size);
-                self.set_area(area) $($await)* ?;
-                self.bus.send_data_repeat(byte, area.len()) $($await)* .map_err(Error::Bus)
+                self.set_area(Area::GDDRAM) $($await)* ?;
+                self.bus.send_data_repeat(byte, Area::GDDRAM.len()) $($await)* .map_err(Error::Bus)
             }
 
             /// Turns every pixel off.
@@ -384,16 +389,23 @@ macro_rules! define_driver {
             }
 
             /// Starts a continuous horizontal scroll of the pages in `scroll`. Stops a
-            /// running scroll first, as the datasheet requires.
+            /// running scroll first, as the datasheet requires. Stop the scroll before
+            /// drawing: the datasheet forbids GDDRAM writes while it runs.
             ///
             /// # Errors
             ///
-            /// Returns [`Error::Bus`] if a transfer fails.
+            /// - [`Error::OutOfBounds`] if `end_page` lies before `start_page` or below the
+            ///   panel.
+            /// - [`Error::Bus`] if a transfer fails.
             pub $($async)? fn start_scroll(
                 &mut self,
                 direction: ScrollDirection,
                 scroll: HorizontalScroll,
             ) -> Result<(), Error<B::Error>> {
+                if scroll.end_page < scroll.start_page || scroll.end_page >= self.size.pages() {
+                    return Err(Error::OutOfBounds);
+                }
+
                 self.stop_scroll() $($await)* ?;
                 match direction {
                     ScrollDirection::Right => self.send(&ScrollRight(scroll)) $($await)* ?,

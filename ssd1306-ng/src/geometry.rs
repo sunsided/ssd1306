@@ -1,6 +1,6 @@
 //! Panel sizes, rotation, and the areas the driver writes.
 
-use ssd1306_commands::{ComPins, MultiplexRatio};
+use ssd1306_commands::{ComPins, MultiplexRatio, PAGES, WIDTH};
 
 /// The panel size of the module.
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq)]
@@ -118,15 +118,13 @@ impl Area {
         })
     }
 
-    /// The whole display of `size`.
-    pub(crate) const fn full(size: Size) -> Self {
-        Self {
-            column: 0,
-            page: 0,
-            last_column: size.width().saturating_sub(1),
-            last_page: size.pages().saturating_sub(1),
-        }
-    }
+    /// The whole GDDRAM: all 8 pages, also on panels that show only 4.
+    pub(crate) const GDDRAM: Self = Self {
+        column: 0,
+        page: 0,
+        last_column: WIDTH.saturating_sub(1),
+        last_page: PAGES.saturating_sub(1),
+    };
 
     /// The number of GDDRAM bytes in the area.
     pub(crate) fn len(self) -> usize {
@@ -169,6 +167,6 @@ mod tests {
         assert_eq!(Area::for_data(size, 0, 3, 8, 16), Err(AreaError::Bounds));
         assert_eq!(Area::for_data(size, 0, 0, 8, 12), Err(AreaError::Length));
         assert_eq!(Area::for_data(size, 0, 0, 0, 0), Err(AreaError::Length));
-        assert_eq!(Area::full(Size::Display128x64).len(), 1024);
+        assert_eq!(Area::GDDRAM.len(), 1024);
     }
 }
