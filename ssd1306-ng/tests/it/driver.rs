@@ -1,9 +1,13 @@
 //! Behavioral tests of the blocking and the async driver against the model, on I²C and SPI.
 
-use core::cell::{Cell, RefCell};
+#[cfg(feature = "render")]
+use core::cell::Cell;
+use core::cell::RefCell;
 use ssd1306_commands::AddressingMode;
 use ssd1306_ng::commands::{HorizontalScroll, ScrollInterval};
-use ssd1306_ng::{Band, Error, FullBuffer, Renderer, Rotation, ScrollDirection, Size};
+#[cfg(feature = "render")]
+use ssd1306_ng::{Band, Renderer};
+use ssd1306_ng::{Error, FullBuffer, Rotation, ScrollDirection, Size};
 use ssd1306_sim::{FakeI2c, FakeSpi, Line, SimPin, Ssd1306Model};
 
 /// A model at the default address, for one test.
@@ -21,7 +25,7 @@ fn panel(model: &RefCell<Ssd1306Model>) -> Vec<Vec<bool>> {
 
 /// Defines each test once per driver API.
 macro_rules! driver_tests {
-    ($($(#[doc = $doc:literal])* $name:ident $body:block)*) => {
+    ($($(#[$meta:meta])* $name:ident $body:block)*) => {
         /// The tests against the blocking driver.
         mod blocking {
             use super::*;
@@ -35,7 +39,7 @@ macro_rules! driver_tests {
             }
 
             $(
-                $(#[doc = $doc])*
+                $(#[$meta])*
                 #[test]
                 fn $name() $body
             )*
@@ -55,7 +59,7 @@ macro_rules! driver_tests {
             }
 
             $(
-                $(#[doc = $doc])*
+                $(#[$meta])*
                 #[test]
                 fn $name() {
                     embassy_futures::block_on(async $body)
@@ -248,6 +252,7 @@ driver_tests! {
     }
 
     /// `render` draws in screen coordinates, then sends only the pages that changed.
+    #[cfg(feature = "render")]
     render_sends_changed_pages {
         let model = model();
         let mut display = Driver::new(FakeI2c::new(&model), 0x3C, Size::Display128x64);
@@ -269,6 +274,7 @@ driver_tests! {
     }
 
     /// A write outside `render` makes the next render send every page; effects do not.
+    #[cfg(feature = "render")]
     render_redraws_after_other_writes {
         let model = model();
         let mut display = Driver::new(FakeI2c::new(&model), 0x3C, Size::Display128x32);
@@ -333,6 +339,7 @@ fn reset_restores_the_defaults() {
 }
 
 /// An I²C bus that fails every transaction while `fail` is set.
+#[cfg(feature = "render")]
 struct FlakyI2c<'a> {
     /// The bus that does the work.
     inner: FakeI2c<&'a RefCell<Ssd1306Model>>,
@@ -340,10 +347,12 @@ struct FlakyI2c<'a> {
     fail: &'a Cell<bool>,
 }
 
+#[cfg(feature = "render")]
 impl embedded_hal::i2c::ErrorType for FlakyI2c<'_> {
     type Error = embedded_hal::i2c::ErrorKind;
 }
 
+#[cfg(feature = "render")]
 impl embedded_hal::i2c::I2c for FlakyI2c<'_> {
     fn transaction(
         &mut self,
@@ -360,6 +369,7 @@ impl embedded_hal::i2c::I2c for FlakyI2c<'_> {
 
 /// A page that failed to go out is sent again, also when the scene goes back to the frame
 /// that the renderer saw before.
+#[cfg(feature = "render")]
 #[test]
 fn render_resends_failed_pages() {
     let model = model();

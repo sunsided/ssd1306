@@ -20,6 +20,7 @@ macro_rules! define_driver {
         [$($await:tt)*]
     ) => {
         use $crate::buffer::Buffer;
+        #[cfg(feature = "render")]
         use $crate::render::{Band, Renderer};
         use $crate::commands::hardware_commands::{Command, ToBits};
         use $crate::commands::{
@@ -158,6 +159,7 @@ macro_rules! define_driver {
             size: Size,
             /// Whether the GDDRAM changed outside [`render`](Self::render) since its last
             /// call: the next render then sends every page.
+            #[cfg(feature = "render")]
             stale: bool,
         }
 
@@ -169,6 +171,7 @@ macro_rules! define_driver {
                 Self {
                     bus: I2cInterface { i2c, address },
                     size,
+                    #[cfg(feature = "render")]
                     stale: true,
                 }
             }
@@ -181,6 +184,7 @@ macro_rules! define_driver {
                 Self {
                     bus: SpiInterface { spi, dc },
                     size,
+                    #[cfg(feature = "render")]
                     stale: true,
                 }
             }
@@ -195,6 +199,15 @@ macro_rules! define_driver {
             /// The panel size.
             pub fn size(&self) -> Size {
                 self.size
+            }
+
+            /// Records a GDDRAM write outside [`render`](Self::render), so that the next
+            /// render sends every page. Does nothing without the `render` feature.
+            fn mark_stale(&mut self) {
+                #[cfg(feature = "render")]
+                {
+                    self.stale = true;
+                }
             }
         }
 
@@ -213,7 +226,7 @@ macro_rules! define_driver {
             /// Returns [`Error::Bus`] if a transfer fails.
             pub $($async)? fn init(&mut self) -> Result<(), Error<B::Error>> {
                 let size = self.size;
-                self.stale = true;
+                self.mark_stale();
                 self.send_word(&DisplayOn(false)) $($await)* ?;
                 self.send(&ClockDivide::default()) $($await)* ?;
                 self.send(&size.multiplex()) $($await)* ?;
@@ -303,7 +316,7 @@ macro_rules! define_driver {
             ///
             /// Returns [`Error::Bus`] if a transfer fails.
             pub $($async)? fn set_rotation(&mut self, rotation: Rotation) -> Result<(), Error<B::Error>> {
-                self.stale = true;
+                self.mark_stale();
                 let (remap, reversed) = rotation.flags();
                 self.send_word(&SegmentRemap(remap)) $($await)* ?;
                 self.send_word(&ComScanReversed(reversed)) $($await)*
@@ -341,7 +354,7 @@ macro_rules! define_driver {
             /// - [`Error::OutOfBounds`] if the area does not lie within the display.
             /// - [`Error::Bus`] if a transfer fails.
             pub $($async)? fn draw(&mut self, column: u8, page: u8, width: u8, data: &[u8]) -> Result<(), Error<B::Error>> {
-                self.stale = true;
+                self.mark_stale();
                 self.write(column, page, width, data) $($await)*
             }
 
@@ -390,7 +403,7 @@ macro_rules! define_driver {
             ///
             /// Returns [`Error::Bus`] if a transfer fails.
             pub $($async)? fn fill(&mut self, byte: u8) -> Result<(), Error<B::Error>> {
-                self.stale = true;
+                self.mark_stale();
                 self.set_area(Area::GDDRAM) $($await)* ?;
                 self.bus.send_data_repeat(byte, Area::GDDRAM.len()) $($await)* .map_err(Error::Bus)
             }
@@ -420,6 +433,8 @@ macro_rules! define_driver {
             ///
             /// Returns [`Error::Bus`] if a transfer fails. The pages not sent are sent on the
             /// next render.
+            #[cfg(feature = "render")]
+            #[cfg_attr(docsrs, doc(cfg(feature = "render")))]
             pub $($async)? fn render<F>(&mut self, renderer: &mut Renderer, mut scene: F) -> Result<u8, Error<B::Error>>
             where
                 F: FnMut(&mut Band<'_>),
@@ -477,7 +492,7 @@ macro_rules! define_driver {
             /// Returns [`Error::Bus`] if the transfer fails.
             pub $($async)? fn stop_scroll(&mut self) -> Result<(), Error<B::Error>> {
                 // A scroll moves the GDDRAM content: the next render redraws it.
-                self.stale = true;
+                self.mark_stale();
                 self.send_command(Opcode::DeactivateScroll.code(), &[]) $($await)*
             }
         }

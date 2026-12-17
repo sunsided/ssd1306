@@ -20,6 +20,9 @@ workspace = true
 async = ["dep:embedded-hal-async"]
 defmt = ["dep:defmt", "ssd1306-commands/defmt"]
 embedded-graphics = ["dep:embedded-graphics-core"]
+# Ssd1306::render: band rendering that skips unchanged pages. Off by default: the record of
+# writes costs flash in every driver method that writes the GDDRAM.
+render = []
 
 [dependencies]
 defmt = { workspace = true, optional = true }

@@ -34,7 +34,7 @@ display.draw_page(16, 2, &[0x18, 0x3C, 0x7E, 0xFF, 0xFF, 0x7E, 0x3C, 0x18])?;
 ```
 
 The driver needs no frame buffer: whole 8-row pages go straight to the display RAM, which
-fits an ATmega328P with 2 KiB of RAM. `render` draws a full screen in screen coordinates
+fits an ATmega328P with 2 KiB of RAM. With the `render` feature, `render` draws a full screen in screen coordinates
 through one 128-byte band per page, and sends only the pages that changed since the last
 frame; with the `embedded-graphics` feature, the band is a `DrawTarget`. An optional
 `Buffer` holds a full screen in 1 KiB for `flush`.
@@ -44,6 +44,7 @@ frame; with the `embedded-graphics` feature, the band is a `DrawTarget`. An opti
 | `async`             | The async driver on `embedded-hal-async`, in `ssd1306_ng::asynch`. |
 | `embedded-graphics` | `DrawTarget` for the buffers.                               |
 | `defmt`             | `defmt::Format` for the public types.                       |
+| `render`            | `Ssd1306::render`: band rendering that skips unchanged pages. |
 
 See the [crate documentation](https://docs.rs/ssd1306-ng/) for the full API.
 

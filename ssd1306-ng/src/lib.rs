@@ -32,13 +32,16 @@
 //! so it needs no frame buffer: on an ATmega328P with 2 KiB of RAM, draw tiles and glyphs
 //! of whole pages straight to the display.
 //!
-//! For a full screen in 128 bytes, use [`Ssd1306::render`]: it calls the scene once per
-//! page with a [`Band`] of that page, and sends only the pages that changed since the last
-//! frame. The scene draws in screen coordinates. With the `embedded-graphics` feature, a
-//! [`Band`] is a `DrawTarget`:
+//! For a full screen in 128 bytes, enable the `render` feature and use `Ssd1306::render`:
+//! it calls the scene once per page with a `Band` of that page, and sends only the pages
+//! that changed since the last frame. The scene draws in screen coordinates. With the
+//! `embedded-graphics` feature too, a `Band` is a `DrawTarget`:
 //!
-#![cfg_attr(feature = "embedded-graphics", doc = "```")]
-#![cfg_attr(not(feature = "embedded-graphics"), doc = "```ignore")]
+#![cfg_attr(all(feature = "render", feature = "embedded-graphics"), doc = "```")]
+#![cfg_attr(
+    not(all(feature = "render", feature = "embedded-graphics")),
+    doc = "```ignore"
+)]
 //! # use core::cell::RefCell;
 //! # use ssd1306_sim::{FakeI2c, Ssd1306Model};
 //! use embedded_graphics::mono_font::{MonoTextStyle, ascii::FONT_6X10};
@@ -71,8 +74,8 @@
 //!
 //! ## Effects
 //!
-//! Some effects cost one command and leave the GDDRAM as it is, so the next
-//! [`render`](Ssd1306::render) still sends only the changed pages:
+//! Some effects cost one command and leave the GDDRAM as it is. With the `render` feature,
+//! the next render still sends only the changed pages:
 //!
 //! - **Flash**, for a hit: [`set_inverted`](Ssd1306::set_inverted) for a frame or two.
 //! - **Shake**: [`set_start_line`](Ssd1306::set_start_line) with a small offset, then back
@@ -149,6 +152,7 @@ mod driver;
 mod error;
 mod geometry;
 mod interface;
+#[cfg(feature = "render")]
 mod render;
 
 /// Doctests for the code examples in README.md (not part of the API).
@@ -161,6 +165,8 @@ pub use buffer::{Buffer, FullBuffer, PageBuffer};
 pub use error::Error;
 pub use geometry::{Rotation, Size};
 pub use interface::{I2cInterface, SpiError, SpiInterface};
+#[cfg(feature = "render")]
+#[cfg_attr(docsrs, doc(cfg(feature = "render")))]
 pub use render::{Band, Renderer};
 pub use ssd1306_commands as commands;
 

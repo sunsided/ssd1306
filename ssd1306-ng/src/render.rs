@@ -40,7 +40,7 @@ pub struct Band<'a> {
     pixels: &'a mut [u8; BAND_WIDTH],
     /// The page, `0` to `7`.
     page: u8,
-    /// The panel height in pixels; the screen size for `embedded-graphics`.
+    /// The panel height in pixels.
     height: u8,
 }
 
@@ -49,6 +49,12 @@ impl Band<'_> {
     #[must_use]
     pub fn page(&self) -> u8 {
         self.page
+    }
+
+    /// The height of the screen in pixels: 64 or 32.
+    #[must_use]
+    pub fn screen_height(&self) -> u8 {
+        self.height
     }
 
     /// The screen row of the top edge of the band.
@@ -259,7 +265,7 @@ mod graphics {
         /// The whole screen: the scene draws in screen coordinates.
         fn size(&self) -> Size {
             let width = u32::try_from(BAND_WIDTH).unwrap_or(u32::MAX);
-            Size::new(width, u32::from(self.height))
+            Size::new(width, u32::from(self.screen_height()))
         }
     }
 
