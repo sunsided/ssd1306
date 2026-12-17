@@ -132,22 +132,25 @@ fn row_mask(rows: Range<i16>) -> u8 {
 }
 
 /// The state of [`Ssd1306::render`](crate::Ssd1306::render): the band buffer, and a
-/// checksum of each page that the display shows. 160 bytes.
+/// checksum of each page that the display shows: the 128-byte band, 16 bytes of checksums
+/// and 1 byte of flags. On AVR that is 145 bytes, 17 more than a
+/// [`PageBuffer`](crate::PageBuffer).
 ///
 /// Use one renderer per display. When the GDDRAM changes outside `render`, the next
 /// `render` sends every page again. The driver sees its own writes (`init`, `draw`,
 /// `fill`, rotation and scroll changes); after raw commands that change the GDDRAM or how
 /// the display maps it, call [`invalidate`](Self::invalidate).
 ///
-/// A checksum can match for two different pages, with a chance of about 1 in 4 billion.
-/// Such a page stays stale until it changes again. To repair this, call `invalidate` from
-/// time to time, for example once per second.
+/// The checksum sees every change of a single byte. For larger changes, two different pages
+/// can have the same checksum, with a chance of about 1 in 65 000. Such a page stays stale
+/// until it changes again. To repair this, call `invalidate` from time to time, for example
+/// once per second.
 #[derive(Debug, Clone)]
 pub struct Renderer {
     /// The pixels of the current band.
     band: [u8; BAND_WIDTH],
     /// The checksum of each page as the display shows it; valid where `known` has its bit.
-    sums: [u32; MAX_PAGES],
+    sums: [u16; MAX_PAGES],
     /// One bit per page: set when the display shows the page with the checksum in `sums`.
     known: u8,
 }
@@ -176,7 +179,7 @@ impl Renderer {
 
     /// Clears the band, lets `scene` draw `page` of a panel `height` rows high into it, and
     /// returns the checksum of the result.
-    pub(crate) fn draw_band<F>(&mut self, page: u8, height: u8, scene: &mut F) -> u32
+    pub(crate) fn draw_band<F>(&mut self, page: u8, height: u8, scene: &mut F) -> u16
     where
         F: FnMut(&mut Band<'_>),
     {
@@ -191,7 +194,7 @@ impl Renderer {
     }
 
     /// Whether the display already shows `page` with the checksum `sum`.
-    pub(crate) fn shows(&self, page: u8, sum: u32) -> bool {
+    pub(crate) fn shows(&self, page: u8, sum: u16) -> bool {
         let known = self.known & page_bit(page) != 0;
         known && self.sums.get(usize::from(page)) == Some(&sum)
     }
@@ -202,7 +205,7 @@ impl Renderer {
     }
 
     /// Records that the display shows `page` with the checksum `sum`.
-    pub(crate) fn remember(&mut self, page: u8, sum: u32) {
+    pub(crate) fn remember(&mut self, page: u8, sum: u16) {
         if let Some(slot) = self.sums.get_mut(usize::from(page)) {
             *slot = sum;
             self.known |= page_bit(page);
@@ -220,15 +223,24 @@ fn page_bit(page: u8) -> u8 {
     1_u8.checked_shl(u32::from(page)).unwrap_or(0)
 }
 
-/// A Fletcher-style checksum of `bytes`: two 16-bit sums, so that a change of the byte
-/// order also changes the result. Two additions per byte, cheap on 8-bit MCUs.
-fn checksum(bytes: &[u8]) -> u32 {
-    let (sum, weighted) = bytes.iter().fold((0_u16, 0_u16), |(sum, weighted), &byte| {
-        let sum = sum.wrapping_add(u16::from(byte));
-        (sum, weighted.wrapping_add(sum))
+/// The Fletcher-16 checksum of `bytes`: two sums modulo 255, so that a change of the byte
+/// order also changes the result. It sees every change of a single byte, except between
+/// `0x00` and `0xFF`. Two 8-bit additions per byte, cheap on 8-bit MCUs.
+fn checksum(bytes: &[u8]) -> u16 {
+    let (sum, weighted) = bytes.iter().fold((0_u8, 0_u8), |(sum, weighted), &byte| {
+        let sum = add_mod_255(sum, byte);
+        (sum, add_mod_255(weighted, sum))
     });
 
-    u32::from(weighted) << 16_u32 | u32::from(sum)
+    u16::from(weighted) << 8_u32 | u16::from(sum)
+}
+
+/// `a + b` modulo 255, by the end-around carry of ones' complement addition. The result
+/// `255` stands for `0`.
+fn add_mod_255(a: u8, b: u8) -> u8 {
+    // With a carry, the sum is at most 254, so adding the carry cannot overflow.
+    let (sum, carry) = a.overflowing_add(b);
+    sum.wrapping_add(u8::from(carry))
 }
 
 #[cfg(feature = "embedded-graphics")]
@@ -333,5 +345,25 @@ mod tests {
     fn checksum_sees_the_order() {
         assert_ne!(checksum(&[1, 2, 0]), checksum(&[2, 1, 0]));
         assert_ne!(checksum(&[0, 0, 1]), checksum(&[0, 1, 0]));
+    }
+
+    /// The checksum sees a change of any single byte of a band, except `0x00` to `0xFF`.
+    #[test]
+    fn checksum_sees_single_byte_changes() {
+        let band = [0x5A_u8; BAND_WIDTH];
+        let reference = checksum(&band);
+        for position in 0..BAND_WIDTH {
+            for value in (0..=0xFE_u8).filter(|&value| value != 0x5A) {
+                let mut changed = band;
+                if let Some(byte) = changed.get_mut(position) {
+                    *byte = value;
+                }
+                assert_ne!(
+                    checksum(&changed),
+                    reference,
+                    "byte {position} set to {value}"
+                );
+            }
+        }
     }
 }

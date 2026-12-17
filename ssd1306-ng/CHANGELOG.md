@@ -9,7 +9,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `Ssd1306::render`: draws a full screen with a 128-byte `Band` per page, in screen
   coordinates, and sends only the pages that changed since the last frame. `Renderer`
-  holds the band and a checksum per page (160 bytes). With the `embedded-graphics`
+  holds the band and a 16-bit checksum per page (145 bytes on AVR). With the `embedded-graphics`
   feature, `Band` is a `DrawTarget`.
 - An "Effects" section in the crate docs: flash, shake and fade with one command each.
 
