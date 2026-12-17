@@ -1,0 +1,7 @@
+# zizmor configuration, discovered from .github/ by zizmor and zizmor-action.
+rules:
+  # dtolnay/rust-toolchain has no version tags: the action is pinned to a commit of its
+  # `master` branch on purpose, and the toolchain is chosen by the `toolchain` input.
+  # Only online runs (with a GitHub token) see this audit.
+  ref-version-mismatch:
+    disable: true
