@@ -267,7 +267,7 @@ driver_tests! {
 
         let bytes = model.borrow().data_bytes();
         assert_eq!(aw!(display.render(&mut renderer, scene(10))), Ok(0), "same frame");
-        assert_eq!(model.borrow().data_bytes(), bytes, "nothing sent");
+        assert_eq!(model.borrow().data_bytes(), bytes, "no data byte sent");
 
         assert_eq!(aw!(display.render(&mut renderer, scene(11))), Ok(2), "ball moved");
         assert!(!model.borrow().panel_pixel(10, 30) && model.borrow().panel_pixel(14, 33));
@@ -279,7 +279,8 @@ driver_tests! {
         let model = model();
         let mut display = Driver::new(FakeI2c::new(&model), 0x3C, Size::Display128x32);
         let mut renderer = Renderer::new();
-        let scene = |band: &mut Band<'_>| band.set_pixel(0, 0, true);
+        // A pixel in every page, so that a skip can only come from the record of sent pages.
+        let scene = |band: &mut Band<'_>| band.set_pixel(i16::from(band.page()), band.top(), true);
         aw!(display.init()).unwrap();
         assert_eq!(aw!(display.render(&mut renderer, scene)), Ok(4), "4 pages on 128×32");
 
@@ -290,7 +291,8 @@ driver_tests! {
 
         aw!(display.clear()).unwrap();
         assert_eq!(aw!(display.render(&mut renderer, scene)), Ok(4), "clear forces a redraw");
-        assert_eq!(model.borrow().gddram(0, 0), Some(1), "pixel back after the clear");
+        let pages: Vec<_> = (0..4).map(|page| model.borrow().gddram(page, page)).collect();
+        assert_eq!(pages, [Some(1); 4], "every page back after the clear");
 
         renderer.invalidate();
         assert_eq!(aw!(display.render(&mut renderer, scene)), Ok(4), "invalidate forces a redraw");

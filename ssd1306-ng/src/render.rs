@@ -147,10 +147,10 @@ fn row_mask(rows: Range<i16>) -> u8 {
 /// `fill`, rotation and scroll changes); after raw commands that change the GDDRAM or how
 /// the display maps it, call [`invalidate`](Self::invalidate).
 ///
-/// The checksum sees every change of a single byte. For larger changes, two different pages
-/// can have the same checksum, with a chance of about 1 in 65 000. Such a page stays stale
-/// until it changes again. To repair this, call `invalidate` from time to time, for example
-/// once per second.
+/// The checksum sees every change of a single byte and every sideways move of a pattern.
+/// For other changes, two different pages can have the same checksum, with a chance of
+/// about 1 in 65 000. Such a page stays stale until it changes again. To repair this, call
+/// `invalidate` from time to time, for example once per second.
 #[derive(Debug, Clone)]
 pub struct Renderer {
     /// The pixels of the current band.
@@ -229,24 +229,19 @@ fn page_bit(page: u8) -> u8 {
     1_u8.checked_shl(u32::from(page)).unwrap_or(0)
 }
 
-/// The Fletcher-16 checksum of `bytes`: two sums modulo 255, so that a change of the byte
-/// order also changes the result. It sees every change of a single byte, except between
-/// `0x00` and `0xFF`. Two 8-bit additions per byte, cheap on 8-bit MCUs.
+/// A 16-bit checksum of `bytes`: the byte sum and a sum weighted by position, both 16 bits,
+/// folded into one.
+///
+/// The byte sum of a band is at most 32 640, so it never wraps: every change of a single
+/// byte changes it. A move of a pattern by up to 128 columns keeps the byte sum, but changes
+/// the weighted sum by a nonzero amount below 65 536. Two 16-bit additions per byte.
 fn checksum(bytes: &[u8]) -> u16 {
-    let (sum, weighted) = bytes.iter().fold((0_u8, 0_u8), |(sum, weighted), &byte| {
-        let sum = add_mod_255(sum, byte);
-        (sum, add_mod_255(weighted, sum))
+    let (sum, weighted) = bytes.iter().fold((0_u16, 0_u16), |(sum, weighted), &byte| {
+        let sum = sum.wrapping_add(u16::from(byte));
+        (sum, weighted.wrapping_add(sum))
     });
 
-    u16::from(weighted) << 8_u32 | u16::from(sum)
-}
-
-/// `a + b` modulo 255, by the end-around carry of ones' complement addition. The result
-/// `255` stands for `0`.
-fn add_mod_255(a: u8, b: u8) -> u8 {
-    // With a carry, the sum is at most 254, so adding the carry cannot overflow.
-    let (sum, carry) = a.overflowing_add(b);
-    sum.wrapping_add(u8::from(carry))
+    weighted ^ sum.rotate_left(8)
 }
 
 #[cfg(feature = "embedded-graphics")]
@@ -353,13 +348,13 @@ mod tests {
         assert_ne!(checksum(&[0, 0, 1]), checksum(&[0, 1, 0]));
     }
 
-    /// The checksum sees a change of any single byte of a band, except `0x00` to `0xFF`.
+    /// The checksum sees a change of any single byte of a band.
     #[test]
     fn checksum_sees_single_byte_changes() {
         let band = [0x5A_u8; BAND_WIDTH];
         let reference = checksum(&band);
         for position in 0..BAND_WIDTH {
-            for value in (0..=0xFE_u8).filter(|&value| value != 0x5A) {
+            for value in (0..=0xFF_u8).filter(|&value| value != 0x5A) {
                 let mut changed = band;
                 if let Some(byte) = changed.get_mut(position) {
                     *byte = value;
@@ -371,5 +366,41 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The checksum sees a sprite that moves sideways, also by whole bytes of `0xFF` and by
+    /// 16 columns, which a rotating hash misses.
+    #[test]
+    fn checksum_sees_sideways_moves() {
+        for value in [0xFF, 0x3C, 0x01] {
+            for width in [1, 4, 8] {
+                for at in 1..64 {
+                    for step in [1, 8, 16, 32] {
+                        let (from, to) =
+                            (sprite(at, width, value), sprite(at + step, width, value));
+                        assert_ne!(
+                            checksum(&from),
+                            checksum(&to),
+                            "{value:#x} × {width} at {at} by {step}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// A band with `width` columns of `value` from column `at`, and one fixed pixel in
+    /// column 0.
+    fn sprite(at: usize, width: usize, value: u8) -> [u8; BAND_WIDTH] {
+        let mut band = [0_u8; BAND_WIDTH];
+        band.iter_mut()
+            .skip(at)
+            .take(width)
+            .for_each(|byte| *byte = value);
+        if let Some(first) = band.first_mut() {
+            *first |= 0x80;
+        }
+
+        band
     }
 }
