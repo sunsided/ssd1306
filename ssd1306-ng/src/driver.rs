@@ -20,6 +20,8 @@ macro_rules! define_driver {
         [$($await:tt)*]
     ) => {
         use $crate::buffer::Buffer;
+        #[cfg(feature = "render")]
+        use $crate::render::{Band, Renderer};
         use $crate::commands::hardware_commands::{Command, ToBits};
         use $crate::commands::{
             AddressingMode, ChargePump, ClockDivide, ColumnAddress, ComScanReversed, Contrast,
@@ -155,6 +157,10 @@ macro_rules! define_driver {
             bus: B,
             /// The panel size; bounds every area the driver writes.
             size: Size,
+            /// Whether the GDDRAM changed outside [`render`](Self::render) since its last
+            /// call: the next render then sends every page.
+            #[cfg(feature = "render")]
+            stale: bool,
         }
 
         impl<I> Ssd1306<I2cInterface<I>> {
@@ -165,6 +171,8 @@ macro_rules! define_driver {
                 Self {
                     bus: I2cInterface { i2c, address },
                     size,
+                    #[cfg(feature = "render")]
+                    stale: true,
                 }
             }
         }
@@ -176,6 +184,8 @@ macro_rules! define_driver {
                 Self {
                     bus: SpiInterface { spi, dc },
                     size,
+                    #[cfg(feature = "render")]
+                    stale: true,
                 }
             }
         }
@@ -189,6 +199,15 @@ macro_rules! define_driver {
             /// The panel size.
             pub fn size(&self) -> Size {
                 self.size
+            }
+
+            /// Records a GDDRAM write outside [`render`](Self::render), so that the next
+            /// render sends every page. Does nothing without the `render` feature.
+            fn mark_stale(&mut self) {
+                #[cfg(feature = "render")]
+                {
+                    self.stale = true;
+                }
             }
         }
 
@@ -207,6 +226,7 @@ macro_rules! define_driver {
             /// Returns [`Error::Bus`] if a transfer fails.
             pub $($async)? fn init(&mut self) -> Result<(), Error<B::Error>> {
                 let size = self.size;
+                self.mark_stale();
                 self.send_word(&DisplayOn(false)) $($await)* ?;
                 self.send(&ClockDivide::default()) $($await)* ?;
                 self.send(&size.multiplex()) $($await)* ?;
@@ -296,6 +316,7 @@ macro_rules! define_driver {
             ///
             /// Returns [`Error::Bus`] if a transfer fails.
             pub $($async)? fn set_rotation(&mut self, rotation: Rotation) -> Result<(), Error<B::Error>> {
+                self.mark_stale();
                 let (remap, reversed) = rotation.flags();
                 self.send_word(&SegmentRemap(remap)) $($await)* ?;
                 self.send_word(&ComScanReversed(reversed)) $($await)*
@@ -333,6 +354,13 @@ macro_rules! define_driver {
             /// - [`Error::OutOfBounds`] if the area does not lie within the display.
             /// - [`Error::Bus`] if a transfer fails.
             pub $($async)? fn draw(&mut self, column: u8, page: u8, width: u8, data: &[u8]) -> Result<(), Error<B::Error>> {
+                self.mark_stale();
+                self.write(column, page, width, data) $($await)*
+            }
+
+            /// Writes `data` as [`draw`](Self::draw) does, but leaves the record of
+            /// [`render`](Self::render) as it is.
+            $($async)? fn write(&mut self, column: u8, page: u8, width: u8, data: &[u8]) -> Result<(), Error<B::Error>> {
                 let area = Area::for_data(self.size, column, page, width, data.len()).map_err(|error| match error {
                     AreaError::Length => Error::BufferLength,
                     AreaError::Bounds => Error::OutOfBounds,
@@ -375,6 +403,7 @@ macro_rules! define_driver {
             ///
             /// Returns [`Error::Bus`] if a transfer fails.
             pub $($async)? fn fill(&mut self, byte: u8) -> Result<(), Error<B::Error>> {
+                self.mark_stale();
                 self.set_area(Area::GDDRAM) $($await)* ?;
                 self.bus.send_data_repeat(byte, Area::GDDRAM.len()) $($await)* .map_err(Error::Bus)
             }
@@ -386,6 +415,48 @@ macro_rules! define_driver {
             /// Returns [`Error::Bus`] if a transfer fails.
             pub $($async)? fn clear(&mut self) -> Result<(), Error<B::Error>> {
                 self.fill(0) $($await)*
+            }
+
+            /// Draws a frame without a frame buffer: calls `scene` once per page with a
+            /// [`Band`] of that page, and sends the pages that changed since the last render.
+            /// Returns the number of pages sent.
+            ///
+            /// The scene draws in screen coordinates, and must draw the same frame for each
+            /// band. `renderer` remembers what the display shows; use one per display. The
+            /// first render, and the first after a write outside `render`, sends every page.
+            /// Effects such as [`set_contrast`](Self::set_contrast),
+            /// [`set_inverted`](Self::set_inverted) and
+            /// [`set_start_line`](Self::set_start_line) leave the GDDRAM as it is and do not
+            /// cause a full redraw.
+            ///
+            /// # Errors
+            ///
+            /// Returns [`Error::Bus`] if a transfer fails. The pages not sent are sent on the
+            /// next render.
+            #[cfg(feature = "render")]
+            #[cfg_attr(docsrs, doc(cfg(feature = "render")))]
+            pub $($async)? fn render<F>(&mut self, renderer: &mut Renderer, mut scene: F) -> Result<u8, Error<B::Error>>
+            where
+                F: FnMut(&mut Band<'_>),
+            {
+                if core::mem::take(&mut self.stale) {
+                    renderer.invalidate();
+                }
+
+                let mut sent = 0_u8;
+                for page in 0..self.size.pages() {
+                    let sum = renderer.draw_band(page, self.size.height(), &mut scene);
+                    if renderer.shows(page, sum) {
+                        continue;
+                    }
+
+                    renderer.forget(page);
+                    self.write(0, page, self.size.width(), renderer.band()) $($await)* ?;
+                    renderer.remember(page, sum);
+                    sent = sent.saturating_add(1);
+                }
+
+                Ok(sent)
             }
 
             /// Starts a continuous horizontal scroll of the pages in `scroll`. Stops a
@@ -420,6 +491,8 @@ macro_rules! define_driver {
             ///
             /// Returns [`Error::Bus`] if the transfer fails.
             pub $($async)? fn stop_scroll(&mut self) -> Result<(), Error<B::Error>> {
+                // A scroll moves the GDDRAM content: the next render redraws it.
+                self.mark_stale();
                 self.send_command(Opcode::DeactivateScroll.code(), &[]) $($await)*
             }
         }

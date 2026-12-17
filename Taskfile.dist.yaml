@@ -112,6 +112,8 @@ tasks:
     desc: Clippy (pedantic, warnings as errors)
     cmds:
       - cargo clippy --workspace --all-targets --all-features -- -D warnings
+      # Default features: catches code that only the gated features use.
+      - cargo clippy --workspace --all-targets -- -D warnings
 
   lint:fix:
     desc: Auto-fix clippy findings and typos, then format (review the diff)

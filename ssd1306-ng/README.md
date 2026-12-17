@@ -16,6 +16,8 @@
   feature.
 - No frame buffer needed: tiles, glyphs and sprites of whole 8-row pages go straight to the
   display RAM. That fits an ATmega328P with 2 KiB of RAM.
+- With the `render` feature, `render` draws a full screen through one 128-byte band and
+  sends only the pages that changed since the last frame.
 - Optional `Buffer` in the display RAM layout, a `DrawTarget` with the `embedded-graphics`
   feature: a full screen in 1 KiB, or one 8-row band in 128 bytes.
 - Every command of the datasheet, typed, in [`ssd1306-commands`].

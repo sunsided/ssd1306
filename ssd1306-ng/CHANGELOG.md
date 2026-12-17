@@ -5,6 +5,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `render` feature with `Ssd1306::render`: draws a full screen with a 128-byte `Band` per page, in screen
+  coordinates, and sends only the pages that changed since the last frame. `Renderer`
+  holds the band and a 16-bit checksum per page (145 bytes on AVR). With the `embedded-graphics`
+  feature, `Band` is a `DrawTarget`. Off by default; without it, the driver is as small as
+  before.
+- An "Effects" section in the crate docs: flash, shake and fade with one command each.
+
 ## [0.1.1](https://github.com/sunsided/ssd1306/compare/v0.1.0...v0.1.1) - 2026-12-17
 
 ### Fixed
