@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `Ssd1306` driver for 128×64 and 128×32 modules on I²C (`new`) and 4-wire SPI
+  (`new_spi`), blocking on `embedded-hal` and, with the `async` feature, async on
+  `embedded-hal-async` in `asynch`.
+- `init`, `reset`, display on/off, contrast, inversion, rotation, start line, horizontal
+  scrolling, and `send` / `send_word` for any typed command of `ssd1306-commands`.
+- Buffer-less drawing into the display RAM: `draw`, `draw_page`, `fill`, `clear`.
+- `Buffer` (`FullBuffer`, `PageBuffer`) in the display RAM layout and `flush`; with the
+  `embedded-graphics` feature, `Buffer` is a `DrawTarget` for `BinaryColor`.
+- `defmt` feature.

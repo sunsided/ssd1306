@@ -1,0 +1,26 @@
+[package]
+name = "ssd1306-commands"
+description = "A typed map of the Solomon Systech SSD1306 OLED controller commands"
+categories = ["embedded", "hardware-support", "no-std"]
+keywords = ["embedded-hal", "ssd1306", "display", "oled"]
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+defmt = ["dep:defmt"]
+
+[dependencies]
+hardware-commands.workspace = true
+defmt = { workspace = true, optional = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs", "--html-in-header", "docs/mermaid.html"]
