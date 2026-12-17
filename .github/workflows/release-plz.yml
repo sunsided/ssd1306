@@ -42,6 +42,9 @@ jobs:
 
   release-plz-pr:
     name: Release-plz PR
+    # Versions come from git tags: run after the release job has pushed them, or the merge of
+    # a release PR opens the same release PR again.
+    needs: release-plz-release
     if: github.repository_owner == 'sunsided'
     runs-on: ubuntu-latest
     permissions:
