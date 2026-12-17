@@ -1,9 +1,9 @@
 //! Behavioral tests of the blocking and the async driver against the model, on I²C and SPI.
 
-use core::cell::RefCell;
+use core::cell::{Cell, RefCell};
 use ssd1306_commands::AddressingMode;
 use ssd1306_ng::commands::{HorizontalScroll, ScrollInterval};
-use ssd1306_ng::{Error, FullBuffer, Rotation, ScrollDirection, Size};
+use ssd1306_ng::{Band, Error, FullBuffer, Renderer, Rotation, ScrollDirection, Size};
 use ssd1306_sim::{FakeI2c, FakeSpi, Line, SimPin, Ssd1306Model};
 
 /// A model at the default address, for one test.
@@ -247,6 +247,49 @@ driver_tests! {
         assert!(panel(&model).iter().flatten().all(|&on| !on), "no stale pixels");
     }
 
+    /// `render` draws in screen coordinates, then sends only the pages that changed.
+    render_sends_changed_pages {
+        let model = model();
+        let mut display = Driver::new(FakeI2c::new(&model), 0x3C, Size::Display128x64);
+        let mut renderer = Renderer::new();
+        aw!(display.init()).unwrap();
+
+        // A ball in rows 30 to 33 spans pages 3 and 4.
+        let scene = |x: i16| move |band: &mut Band<'_>| band.fill_rect(x, 30, 4, 4, true);
+        assert_eq!(aw!(display.render(&mut renderer, scene(10))), Ok(8), "first frame: all pages");
+        assert!(model.borrow().panel_pixel(10, 30) && model.borrow().panel_pixel(13, 33));
+        assert!(!model.borrow().panel_pixel(14, 33) && !model.borrow().panel_pixel(10, 34));
+
+        let bytes = model.borrow().data_bytes();
+        assert_eq!(aw!(display.render(&mut renderer, scene(10))), Ok(0), "same frame");
+        assert_eq!(model.borrow().data_bytes(), bytes, "nothing sent");
+
+        assert_eq!(aw!(display.render(&mut renderer, scene(11))), Ok(2), "ball moved");
+        assert!(!model.borrow().panel_pixel(10, 30) && model.borrow().panel_pixel(14, 33));
+    }
+
+    /// A write outside `render` makes the next render send every page; effects do not.
+    render_redraws_after_other_writes {
+        let model = model();
+        let mut display = Driver::new(FakeI2c::new(&model), 0x3C, Size::Display128x32);
+        let mut renderer = Renderer::new();
+        let scene = |band: &mut Band<'_>| band.set_pixel(0, 0, true);
+        aw!(display.init()).unwrap();
+        assert_eq!(aw!(display.render(&mut renderer, scene)), Ok(4), "4 pages on 128×32");
+
+        aw!(display.set_contrast(0x10)).unwrap();
+        aw!(display.set_inverted(true)).unwrap();
+        aw!(display.set_start_line(2)).unwrap();
+        assert_eq!(aw!(display.render(&mut renderer, scene)), Ok(0), "effects keep the GDDRAM");
+
+        aw!(display.clear()).unwrap();
+        assert_eq!(aw!(display.render(&mut renderer, scene)), Ok(4), "clear forces a redraw");
+        assert_eq!(model.borrow().gddram(0, 0), Some(1), "pixel back after the clear");
+
+        renderer.invalidate();
+        assert_eq!(aw!(display.render(&mut renderer, scene)), Ok(4), "invalidate forces a redraw");
+    }
+
     /// The same drawing works over 4-wire SPI with the `D/C#` pin.
     spi_draws_like_i2c {
         let model = model();
@@ -287,4 +330,60 @@ fn reset_restores_the_defaults() {
     );
     assert_eq!(m.addressing_mode(), AddressingMode::Page);
     assert!(m.now_ns() >= 10_000_000, "waited after the pulse");
+}
+
+/// An I²C bus that fails every transaction while `fail` is set.
+struct FlakyI2c<'a> {
+    /// The bus that does the work.
+    inner: FakeI2c<&'a RefCell<Ssd1306Model>>,
+    /// Whether the next transactions fail.
+    fail: &'a Cell<bool>,
+}
+
+impl embedded_hal::i2c::ErrorType for FlakyI2c<'_> {
+    type Error = embedded_hal::i2c::ErrorKind;
+}
+
+impl embedded_hal::i2c::I2c for FlakyI2c<'_> {
+    fn transaction(
+        &mut self,
+        address: u8,
+        operations: &mut [embedded_hal::i2c::Operation<'_>],
+    ) -> Result<(), Self::Error> {
+        if self.fail.get() {
+            return Err(embedded_hal::i2c::ErrorKind::Bus);
+        }
+
+        self.inner.transaction(address, operations)
+    }
+}
+
+/// A page that failed to go out is sent again, also when the scene goes back to the frame
+/// that the renderer saw before.
+#[test]
+fn render_resends_failed_pages() {
+    let model = model();
+    let fail = Cell::new(false);
+    let i2c = FlakyI2c {
+        inner: FakeI2c::new(&model),
+        fail: &fail,
+    };
+    let mut display = ssd1306_ng::Ssd1306::new(i2c, 0x3C, Size::Display128x64);
+    let mut renderer = Renderer::new();
+    let scene = |on: bool| move |band: &mut Band<'_>| band.set_pixel(0, 0, on);
+    display.init().unwrap();
+    assert_eq!(display.render(&mut renderer, scene(true)), Ok(8));
+
+    fail.set(true);
+    assert_eq!(
+        display.render(&mut renderer, scene(false)),
+        Err(Error::Bus(embedded_hal::i2c::ErrorKind::Bus))
+    );
+    fail.set(false);
+    assert_eq!(
+        display.render(&mut renderer, scene(true)),
+        Ok(1),
+        "page 0 is unknown"
+    );
+    assert!(model.borrow().panel_pixel(0, 0));
 }

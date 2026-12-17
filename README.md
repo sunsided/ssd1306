@@ -34,8 +34,10 @@ display.draw_page(16, 2, &[0x18, 0x3C, 0x7E, 0xFF, 0xFF, 0x7E, 0x3C, 0x18])?;
 ```
 
 The driver needs no frame buffer: whole 8-row pages go straight to the display RAM, which
-fits an ATmega328P with 2 KiB of RAM. For `embedded-graphics`, an optional `Buffer` holds
-a full screen in 1 KiB, or one 8-row band in 128 bytes.
+fits an ATmega328P with 2 KiB of RAM. `render` draws a full screen in screen coordinates
+through one 128-byte band per page, and sends only the pages that changed since the last
+frame; with the `embedded-graphics` feature, the band is a `DrawTarget`. An optional
+`Buffer` holds a full screen in 1 KiB for `flush`.
 
 | Feature             | Enables                                                     |
 |---------------------|-------------------------------------------------------------|
